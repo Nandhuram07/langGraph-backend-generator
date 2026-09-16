@@ -12,13 +12,25 @@ import { JSONFileSaver } from "./persistence";
 
 // Dynamic model factory based on user-provided API key
 const getModel = (apiKey?: string) => {
+  const effectiveKey = apiKey || process.env.GROQ_API_KEY;
+  
+  if (!effectiveKey) {
+    throw new Error("No Groq API Key provided. Please click the 'AI Settings' gear icon in the bottom left to add your Groq API key (GSK_...). You can get one for free at console.groq.com.");
+  }
+
+  // If apiKey is missing but we have process.env.GROQ_API_KEY, 
+  // we check if fallback is explicitly disabled
+  if (!apiKey && process.env.DISABLE_SYSTEM_API_KEY === "true") {
+    throw new Error("Personal API key required. Please add your own Groq API key in the settings.");
+  }
+
   return new ChatGroq({
-    apiKey: apiKey || process.env.GROQ_API_KEY,
-    model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+    apiKey: effectiveKey,
+    model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
     temperature: 0,
   });
 };
-
+//state definition that needs to be remembered
 export const BuilderState = Annotation.Root({
   messages: Annotation<BaseMessage[]>({
     reducer: messagesStateReducer,
@@ -77,7 +89,7 @@ DYNAMIC ARCHITECT RULES:
 
 COMPLETION:
 - Only when the conversation has naturally covered Schema, DB, and Features, summarize the requirements warmly and let them know the download is ready!`;
-
+//AI thinking phase
 async function agentNode(state: typeof BuilderState.State, config: any) {
   const userApiKey = config.configurable?.apiKey;
   const model = getModel(userApiKey).bindTools([updateSchemaTool]);
@@ -92,7 +104,7 @@ async function agentNode(state: typeof BuilderState.State, config: any) {
     messages: [response]
   };
 }
-
+//actual state update happens
 async function toolNode(state: typeof BuilderState.State) {
   const lastMessage = state.messages[state.messages.length - 1];
   
@@ -181,7 +193,7 @@ function shouldContinueFromAgent(state: typeof BuilderState.State) {
 
 
 let graph: any = null;
-
+//defines the loop(start->agent->tools->agent->tools->end)
 export async function getGraph() {
   if (graph) return graph;
 
