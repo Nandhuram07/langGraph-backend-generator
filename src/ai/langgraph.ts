@@ -206,6 +206,7 @@ export async function getGraph() {
         url: process.env.REDIS_URL,
         socket: {
           tls: process.env.REDIS_URL.startsWith('rediss'),
+          connectTimeout: 5000,
           reconnectStrategy: (retries: number) => Math.min(retries * 100, 3000)
         } as any
       });
@@ -214,7 +215,10 @@ export async function getGraph() {
       client.on('connect', () => console.log('[Graph] Redis Connected.'));
       client.on('ready', () => console.log('[Graph] Redis Ready.'));
 
-      await client.connect();
+      await Promise.race([
+        client.connect(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Redis connect timed out after 5s")), 5000))
+      ]);
 
       checkpointer = new RedisSaver(client as any);
       console.log("[Graph] Redis checkpointer initialized with official client.");
